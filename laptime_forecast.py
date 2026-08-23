@@ -31,6 +31,10 @@ def load_session(year: int, gp: str, session_type: str = "R"):
     return session
 
 def build_lap_df(session, driver: str) -> pd.DataFrame:
+    """
+    Prepares dataframe containing the specified driver's laps in the session
+    before running the chosen model
+    """
     laps = session.laps.pick_drivers(driver).pick_quicklaps(threshold=1.2).copy()
     laps = laps.reset_index(drop=True)
 
@@ -61,15 +65,29 @@ def build_lap_df(session, driver: str) -> pd.DataFrame:
     return df.dropna(subset=["lap_time_s"]).reset_index(drop=True)
 
 def add_features(df: pd.DataFrame, target_col: str = "lap_time_s") -> pd.DataFrame:
+    """
+    Adds features to the dataframe to prepare for modeling
+    - lag_1, lag_2, lag_3: the last 1/2/3 lap times within the current stint
+    - roll_mean_3, roll_std_3: smoothed pace and consistency
+    - roll_slope_3: degradation signal, what direction pace is moving
+    - tyre_life_sq: laps squared since last tire change (degradation is usually
+                    nonlinear)
+    - compound: soft/medium/hard encoded as integers
+
+    Lags are grouped by stint instead of lap number to ensure lags don't leak
+    across a pit stop. Tyre change (pit) resets tire degradation.
+    """
     df = df.sort_values(["stint", "lap_number"]).copy()
 
-    # per-stint lag features -- CRITICAL: group by stint so lags don't
-    # leak across a pit stop (tyre change resets the degradation curve)
+    # per-stint lag features
     grp = df.groupby("stint")[target_col]
     df["lag_1"] = grp.shift(1)
     df["lag_2"] = grp.shift(2)
     df["lag_3"] = grp.shift(3)
 
+    # rolling mean and std of the past 3 laps
+    # mean smooths out lap-to-lap noise
+    # std measures consistency. tire degradation -> more variance
     df["roll_mean_3"] = grp.transform(lambda s: s.shift(1).rolling(3).mean())
     df["roll_std_3"]  = grp.transform(lambda s: s.shift(1).rolling(3).std())
 
@@ -77,7 +95,8 @@ def add_features(df: pd.DataFrame, target_col: str = "lap_time_s") -> pd.DataFra
     def local_slope(s):
         s = s.shift(1)
         return s.rolling(3).apply(lambda x: np.polyfit(range(len(x)), x, 1)[0]
-                                   if x.notna().all() else np.nan, raw=False)
+                                   if x.notna().all() else np.nan,
+                                   raw=False)
     df["roll_slope_3"] = grp.transform(local_slope)
 
     df["tyre_life_sq"] = df["tyre_life"] ** 2  # degradation is often nonlinear
@@ -95,7 +114,10 @@ if_available_extra = ["AirTemp", "TrackTemp", "Humidity"]  # add if columns exis
 
 
 def naive_baseline(df: pd.DataFrame, target_col: str = "lap_time_s") -> np.ndarray:
-    """Predict this lap = previous lap (seasonal-naive equivalent for laps)."""
+    """
+    Predict this lap = previous lap (seasonal-naive equivalent for laps).
+    Useful for sanity check.
+    """
     return df["lag_1"].values
 
 
@@ -116,8 +138,6 @@ def walk_forward_eval(df: pd.DataFrame, feature_cols, target_col="lap_time_s",
                        min_train_laps=8):
     """
     Expanding window: train on laps [0:k], predict lap k+1, slide forward.
-    This is the time-series-correct analogue of k-fold CV -- never
-    train on future laps to predict past ones.
     """
     results = []
     df = df.reset_index(drop=True)
