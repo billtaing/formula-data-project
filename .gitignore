@@ -1,5 +1,4 @@
 venv/
 __pycache__/
 .DS_Store
-title_race/data/raw/
 cache_dir/
