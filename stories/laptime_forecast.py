@@ -1,3 +1,5 @@
+from pathlib import Path
+
 import pandas as pd
 import numpy as np
 import matplotlib.pyplot as plt
@@ -8,15 +10,18 @@ from xgboost import XGBRegressor
 import fastf1 as ff1
 import fastf1.plotting as ff1_plot
 ff1_plot.setup_mpl(color_scheme='fastf1')
-ff1.Cache.enable_cache('cache_dir')
+
+# repo root, so paths work no matter where the code is run from
+ROOT = Path(__file__).resolve().parent.parent
+ff1.Cache.enable_cache(str(ROOT / 'cache_dir'))
 
 from matplotlib import font_manager
 from matplotlib.patches import Patch
 
-font_manager.fontManager.addfont('fonts/Formula1-Regular.ttf')
-font_manager.fontManager.addfont('fonts/Formula1-Bold.ttf')
-font_manager.fontManager.addfont('fonts/Formula1-Black.ttf')
-font_manager.fontManager.addfont('fonts/Formula1-Wide.ttf')
+font_manager.fontManager.addfont(str(ROOT / 'fonts' / 'Formula1-Regular.ttf'))
+font_manager.fontManager.addfont(str(ROOT / 'fonts' / 'Formula1-Bold.ttf'))
+font_manager.fontManager.addfont(str(ROOT / 'fonts' / 'Formula1-Black.ttf'))
+font_manager.fontManager.addfont(str(ROOT / 'fonts' / 'Formula1-Wide.ttf'))
 plt.rcParams['font.family'] = 'Formula1'
 
 def load_session(year: int, gp: str, session_type: str = "R"):

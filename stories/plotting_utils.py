@@ -1,3 +1,5 @@
+from pathlib import Path
+
 import pandas as pd
 import numpy as np
 import matplotlib.pyplot as plt
@@ -5,15 +7,18 @@ import seaborn as sns
 import fastf1 as ff1
 import fastf1.plotting as ff1_plot
 ff1_plot.setup_mpl(color_scheme='fastf1')
-ff1.Cache.enable_cache('cache_dir')
+
+# repo root, so paths work no matter where the code is run from
+ROOT = Path(__file__).resolve().parent.parent
+ff1.Cache.enable_cache(str(ROOT / 'cache_dir'))
 
 from matplotlib import font_manager
 from matplotlib.patches import Patch
 
-font_manager.fontManager.addfont('fonts/Formula1-Regular.ttf')
-font_manager.fontManager.addfont('fonts/Formula1-Bold.ttf')
-font_manager.fontManager.addfont('fonts/Formula1-Black.ttf')
-font_manager.fontManager.addfont('fonts/Formula1-Wide.ttf')
+font_manager.fontManager.addfont(str(ROOT / 'fonts' / 'Formula1-Regular.ttf'))
+font_manager.fontManager.addfont(str(ROOT / 'fonts' / 'Formula1-Bold.ttf'))
+font_manager.fontManager.addfont(str(ROOT / 'fonts' / 'Formula1-Black.ttf'))
+font_manager.fontManager.addfont(str(ROOT / 'fonts' / 'Formula1-Wide.ttf'))
 plt.rcParams['font.family'] = 'Formula1'
 
 def plot_fastest_lap_times(session, xlim=None):
@@ -152,6 +157,32 @@ def format_laptime(td):
     seconds = total_seconds % 60
     return f"{minutes:02.0f}:{seconds:06.3f}"
 
+def lap_delta(ref_lap, comp_lap):
+    """
+    Time gap between two laps along the distance of the reference lap.
+    Replaces fastf1.utils.delta_time, which was removed from newer FastF1 versions.
+    Approximate: distance is integrated from speed, so check it against sector times.
+
+    ref_lap: FastF1 lap used as the reference
+    comp_lap: FastF1 lap to compare (positive gap = slower than ref_lap)
+
+    Returns (gap in seconds, reference telemetry, comparison telemetry)
+    """
+    ref = ref_lap.get_car_data(interpolate_edges=True).add_distance()
+    comp = comp_lap.get_car_data(interpolate_edges=True).add_distance()
+
+    def pad(x):
+        # extend by one sample on each side so the ends are interpolated too
+        return np.concatenate([[2 * x[0] - x[1]], x, [2 * x[-1] - x[-2]]])
+
+    comp_time = pad(comp['Time'].dt.total_seconds().to_numpy())
+    # rescale so both laps have the same total distance
+    scale = ref['Distance'].iat[-1] / comp['Distance'].iat[-1]
+    comp_dist = pad(comp['Distance'].to_numpy()) * scale
+
+    gap = np.interp(ref['Distance'], comp_dist, comp_time) - ref['Time'].dt.total_seconds()
+    return gap, ref, comp
+
 def fastest_lap_comparison(session, driver1, driver2, color1, color2):
     """ 
     Creates a telemetry chart for driver1's and driver2's fastest laps in the session,
@@ -170,7 +201,7 @@ def fastest_lap_comparison(session, driver1, driver2, color1, color2):
     fastest_driver2 = session.laps.pick_drivers(driver2).dropna(subset=['LapTime']).pick_fastest()
     telemetry_driver1 = fastest_driver1.get_car_data().add_distance()
     telemetry_driver2 = fastest_driver2.get_car_data().add_distance()
-    delta_time, ref_tel, compare_tel = ff1.utils.delta_time(fastest_driver1, fastest_driver2)
+    delta_time, ref_tel, compare_tel = lap_delta(fastest_driver1, fastest_driver2)
 
     plt.rcParams['figure.figsize'] = [18, 15]
     fig, ax = plt.subplots(6, gridspec_kw={'height_ratios': [2, 3, 2, 1, 1, 2]})
