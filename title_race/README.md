@@ -16,7 +16,7 @@ Status: in progress. No results yet.
 
 ## Approach
 
-1. Collect race, sprint and qualifying results for 2014–2026.
+1. Collect race, sprint and qualifying results for 2010–2026.
 2. Build features using only information available before each race.
 3. Train models to predict race results, and compare them with simple baselines.
 4. Simulate the remaining races many times to turn race predictions into title odds.
