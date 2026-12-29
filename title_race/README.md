@@ -22,7 +22,31 @@ Status: in progress. No results yet.
 4. Simulate the remaining races many times to turn race predictions into title odds.
 5. Check the probabilities on past seasons. Events given an 80% chance should happen about 80% of the time.
 
-Data is split by season, never randomly. Models are tuned on earlier seasons only, and 2026 is held out as the final test.
+### Testing
+
+Data is split by season, never randomly. We use walk-forward testing:
+
+- **Test seasons:** 2015 to 2025, one at a time. The model for season *t* is trained on all seasons from 2010 to *t* − 1.
+- **Within a season:** a prediction made after round *k* only uses results up to round *k*.
+- **Every fitted number is refit for each test season**, including the slopes found in the EDA.
+- **2026 is held out** as the final test. It is run once, after every choice is locked.
+
+Starting in 2015 leaves at least 5 seasons to train on and 11 to test on.
+
+### Scoring
+
+After each round, the model gives every driver a probability of winning the title. We score those probabilities against who actually won.
+
+- **Main score: log loss**, −log(probability given to the eventual champion). It punishes confident mistakes hard, which matters because the main question is about probabilities of 95% and 99%.
+- **Floor:** every probability is raised to at least 0.001, then rescaled so they add up to 1. This stops a single 0% from making the average infinite.
+- **Also reported: Brier score**, as a check that one surprise does not drive the result.
+
+### Baselines
+
+The full model has to beat two simpler ones, scored the same way:
+
+- **Equal chances:** every driver gets the same probability. This is the minimum, and a check that nothing is broken.
+- **Points gap:** a logistic regression on each driver's points gap to the leader and the number of races left. If the full model cannot beat this, its extra complexity is not worth it.
 
 ## Layout
 
